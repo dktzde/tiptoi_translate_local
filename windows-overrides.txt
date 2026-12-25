@@ -1,0 +1,2 @@
+# resemblyzer verlangt webrtcvad, das unter Windows einen C-Compiler braucht; webrtcvad-wheels ersetzt es
+webrtcvad ; sys_platform == "never"

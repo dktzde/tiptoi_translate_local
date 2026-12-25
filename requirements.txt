@@ -1,0 +1,13 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+faster-whisper
+edge-tts>=7.4.2
+python-dotenv
+emoji
+numpy
+huggingface_hub
+openvino-genai
+soundfile
+soxr
+resemblyzer
+scikit-learn
+torch
