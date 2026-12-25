@@ -31,6 +31,8 @@ uv pip install webrtcvad-wheels -r requirements.txt --override windows-overrides
 Die fertige Datei liegt in `06_output\` und wird per USB auf den Stift kopiert. Bricht der Lauf ab, denselben Befehl
 noch einmal starten: Fertige Schritte werden übersprungen.
 
+Für lange Läufe hält `python tools\wachhalten.py 8` den PC acht Stunden wach (nur am Netzteil, Deckel offen lassen).
+
 | Option | Bedeutung |
 |---|---|
 | `--use-patcher-sl` | Spiele im Buch bleiben erhalten (empfohlen) |
