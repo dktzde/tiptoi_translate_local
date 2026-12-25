@@ -42,7 +42,7 @@ noch einmal starten: Fertige Schritte werden übersprungen.
 ## Gut zu wissen
 
 - Lokal läuft nur die Spracherkennung. Die Texte gehen zum Übersetzen an Claude und zum Vertonen an Microsoft (edge-tts).
-- Stand: mit einem selbst gebauten Testbuch geprüft, noch nicht mit einem echten Buch auf dem Stift.
+- Stand: Ein echtes Buch (506 Tonspuren) läuft komplett durch, Whisper samt Sprecher-Erkennung brauchte 15 Minuten. Auf dem Stift noch nicht getestet.
 - Privates Bastelprojekt ohne Verbindung zu Ravensburger. GME-Dateien sind nicht enthalten.
 
 Dank an [tip-toi-reveng](https://github.com/entropia/tip-toi-reveng) für `tttool`. Lizenz: [MIT](LICENSE).
