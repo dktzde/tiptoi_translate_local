@@ -63,7 +63,7 @@ def ask_claude(system_prompt: str, text: str) -> str:
     exe = shutil.which("claude")
     if not exe:
         raise ClaudeBlocked("Befehl `claude` nicht gefunden – Claude Code installieren und einmal anmelden")
-    cmd = [os.path.abspath(exe), "-p", "--model", os.getenv("TIPTOI_CLAUDE_MODEL") or "sonnet", "--tools", "", "--safe-mode",
+    cmd = [os.path.abspath(exe), "-p", "--model", os.getenv("TIPTOI_CLAUDE_MODEL") or "sonnet", "--effort", "medium", "--tools", "", "--safe-mode",
            "--no-session-persistence", "--output-format", "json", "--system-prompt", system_prompt]
     for wait in (*WAITS, None):
         try:
