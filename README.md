@@ -37,7 +37,7 @@ Für lange Läufe hält `python tools\wachhalten.py 8` den PC acht Stunden wach 
 |---|---|
 | `--use-patcher-sl` | Spiele im Buch bleiben erhalten (empfohlen) |
 | `--limit 10` | Probelauf mit den ersten 10 Tonspuren |
-| `--device` | `GPU` (Standard) oder `CPU`; `NPU` und `GPU+NPU` gehen, sind hier aber zweimal abgestürzt |
+| `--device` | `GPU` (Standard) oder `CPU`; `NPU` und `GPU+NPU` stürzen hier ab |
 | `--transcriber whisper` | ohne Intel-Grafik, langsamer |
 | `--language` | `fr` (Standard), `ch` und Dialekte, siehe [Stimmen](docs/voices.md) |
 
@@ -59,7 +59,7 @@ Danach die fertigen Tonspuren neu verpacken:
 ## Gut zu wissen
 
 - Lokal läuft nur die Spracherkennung. Die Texte gehen zum Übersetzen an Claude und zum Vertonen an Microsoft (edge-tts).
-- Stand: Ein echtes Buch (506 Tonspuren) läuft komplett durch, Whisper samt Sprecher-Erkennung brauchte 15 Minuten. Auf dem Stift noch nicht getestet.
+- Welche Titel fertig sind und was noch offen ist: [STATUS.md](STATUS.md). Auf dem Stift noch nicht getestet.
 - Privates Bastelprojekt ohne Verbindung zu Ravensburger. GME-Dateien sind nicht enthalten.
 
 Dank an [tip-toi-reveng](https://github.com/entropia/tip-toi-reveng) für `tttool`. Lizenz: [MIT](LICENSE).
