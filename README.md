@@ -41,6 +41,21 @@ Für lange Läufe hält `python tools\wachhalten.py 8` den PC acht Stunden wach 
 | `--transcriber whisper` | ohne Intel-Grafik, langsamer |
 | `--language` | `fr` (Standard), `ch` und Dialekte, siehe [Stimmen](docs/voices.md) |
 
+## Spiele ganz neu packen (experimentell)
+
+Mit `--use-patcher-sl` darf eine Tonspur nicht größer werden als im Original. Ohne diese Grenze geht es mit einem selbst
+gebauten tttool. In Git Bash, einmalig, etwa 25 Minuten und 5 GB, ohne Admin-Rechte:
+
+```bash
+bash tools/tttool_bauen_windows.sh
+```
+
+Danach die fertigen Tonspuren neu verpacken:
+
+```powershell
+.venv\Scripts\python -X utf8 repack_tttool.py 01_input\buch.gme 05_tts_output\buch\fr 06_output\buch_fr_tttool.gme
+```
+
 ## Gut zu wissen
 
 - Lokal läuft nur die Spracherkennung. Die Texte gehen zum Übersetzen an Claude und zum Vertonen an Microsoft (edge-tts).

@@ -32,12 +32,13 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # claude_cli.py liegt im Hauptordner
-from claude_cli import ClaudeBlocked, ClaudeError, ask_claude
+from claude_cli import ClaudeBlocked, ClaudeError, ask_claude, modell
 
 
 # ─── Sprachkonfiguration ─────────────────────────────────────────────────────
@@ -311,11 +312,51 @@ def _find_transcript(stem: str, transcripts_dir: Path) -> str | None:
 
 # ─── Kürzen+Übersetzen (claude -p) ────────────────────────────────────────────
 
+class _Zwischenstand:
+    """Fertige Kürzungen auf der Platte, damit ein Abbruch (Kontingent leer) sie nicht verliert."""
+    def __init__(self) -> None:
+        self.datei: Path | None = None
+        self.texte: dict[str, str] = {}
+
+    def oeffnen(self, datei: Path | None) -> None:
+        self.datei, self.texte = datei, {}
+        try:
+            if datei and datei.exists():
+                self.texte = json.loads(datei.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+
+    @staticmethod
+    def key(de_text: str, target_chars: int, lang: str) -> str:
+        # Modell und Prompts gehören dazu: nach einer Änderung nicht die alten Texte weiterverwenden
+        cfg = LANG_CONFIG.get(lang, LANG_CONFIG["fr"])
+        prompts = zlib.crc32((cfg["shorten_prompt"] + cfg.get("batch_prompt", "")).encode())
+        return f"{lang}|{modell()}|{prompts:08x}|{target_chars}|{de_text}"
+
+    def sichern(self, neu: dict[str, str]) -> None:
+        self.texte.update(neu)
+        if self.datei and neu:   # erst daneben schreiben: ein Abbruch hinterlässt nie eine halbe Datei
+            tmp = self.datei.with_name(self.datei.name + ".tmp")
+            tmp.write_text(json.dumps(self.texte, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self.datei)
+
+
+_stand = _Zwischenstand()
+
+
 def _shorten_translate(de_text: str, target_chars: int, lang: str) -> str | None:
     """Deutschen Text mit Claude kürzen + in Zielsprache übersetzen."""
     cfg = LANG_CONFIG.get(lang, LANG_CONFIG["fr"])
+    key = _stand.key(de_text, target_chars, lang)
+    if key in _stand.texte:
+        return _stand.texte[key]
     try:
-        return ask_claude(cfg["shorten_prompt"].format(target_chars=target_chars), de_text)
+        text = ask_claude(cfg["shorten_prompt"].format(target_chars=target_chars), de_text)
+        if text:
+            _stand.sichern({key: text})
+        return text
+    except ClaudeBlocked:
+        raise   # weitere Anfragen wären zwecklos → Lauf abbrechen
     except ClaudeError as e:
         print(f"    ⚠ {e}")
         return None
@@ -400,6 +441,13 @@ def _batch_retranslate(
 
     results: dict[int, str | None] = {}
 
+    def target_len(entry: dict) -> int:
+        pct = min(0.90, max(0.65, (entry["orig_len"] / entry["new_len"]) * 4.0))
+        return max(10, int(len(entry["de_text"]) * pct))
+
+    def key(entry: dict) -> str:
+        return _stand.key(entry["de_text"], target_len(entry), lang)
+
     # Batches bilden: max batch_size Einträge ODER max_chars_per_batch Zeichen
     batches: list[list[dict]] = []
     cur: list[dict] = []
@@ -407,6 +455,9 @@ def _batch_retranslate(
     for entry in entries:
         if not entry.get("de_text"):
             results[entry["idx"]] = None
+            continue
+        if key(entry) in _stand.texte:
+            results[entry["idx"]] = _stand.texte[key(entry)]
             continue
         tlen = len(entry["de_text"])
         if cur and (len(cur) >= batch_size or cur_chars + tlen > max_chars_per_batch):
@@ -426,12 +477,9 @@ def _batch_retranslate(
               flush=True)
 
         # User-Nachricht mit nummerierten Einträgen + Zeichenziel
-        lines, targets = [], []
+        lines = []
         for n, entry in enumerate(batch, 1):
-            target_pct = min(0.90, max(0.65, (entry["orig_len"] / entry["new_len"]) * 4.0))
-            target_chars = max(10, int(len(entry["de_text"]) * target_pct))
-            targets.append(target_chars)
-            lines.append(f"[{n}] (Ziel: ~{target_chars} Zeichen) {entry['de_text']}")
+            lines.append(f"[{n}] (Ziel: ~{target_len(entry)} Zeichen) {entry['de_text']}")
         user_msg = "\n".join(lines)
 
         print(f"\n--- Claude System ---\n{system_msg}")
@@ -447,20 +495,19 @@ def _batch_retranslate(
 
         if response_text:
             print(f"\n--- Claude Response ---\n{response_text}", flush=True)
-            for line in response_text.split("\n"):
-                m = re.match(r'^\[(\d+)\]\s*(.+)$', line.strip())
-                if m:
-                    n = int(m.group(1))
-                    text = m.group(2).strip()
-                    if 1 <= n <= len(batch):
-                        results[batch[n - 1]["idx"]] = text
-            for entry, target_chars in zip(batch, targets):   # in der Antwort vergessene einzeln nachholen
-                if not results.get(entry["idx"]):
-                    results[entry["idx"]] = _shorten_translate(entry["de_text"], target_chars, lang)
+            # Ein Eintrag darf über mehrere Zeilen gehen; Codeblock-Zeichen (```) gehören nicht dazu
+            for m in re.finditer(r'^[ \t]*\[(\d+)\](.*?)(?=^[ \t]*(?:\[\d+\]|```)|\Z)', response_text, re.M | re.S):
+                n, text = int(m.group(1)), " ".join(m.group(2).split())
+                if text and 1 <= n <= len(batch):
+                    results[batch[n - 1]["idx"]] = text
         else:
-            print(f"  ⚠ Batch {batch_num}: kein Ergebnis")
-            for entry in batch:
-                results[entry["idx"]] = None
+            print(f"  ⚠ Batch {batch_num}: kein Ergebnis → Einträge einzeln")
+        try:
+            for entry in batch:   # fehlende einzeln nachholen
+                if not results.get(entry["idx"]):
+                    results[entry["idx"]] = _shorten_translate(entry["de_text"], target_len(entry), lang)
+        finally:   # auch bei Abbruch sichern
+            _stand.sichern({key(e): results[e["idx"]] for e in batch if results.get(e["idx"])})
 
     return results
 
@@ -650,6 +697,7 @@ def patch_gme(original_gme: Path, media_dir: Path, output_gme: Path,
     kept = 0
     resized = 0
     log_entries: list[dict] = []
+    _stand.oeffnen(output_gme.with_suffix(".kuerzungen.json"))
     pending_retranslate: list[dict] = []  # Einträge für Batch-Retranslation
 
     canonical_audio: dict[int, bytes] = {}
@@ -803,7 +851,7 @@ def patch_gme(original_gme: Path, media_dir: Path, output_gme: Path,
         if offset_to_canonical[orig_off] != i or orig_len == 0:
             continue
         original = xor_codec(data[orig_off:orig_off + orig_len], xor)
-        if canonical_audio[i][:4] != original[:4]:
+        if canonical_audio[i][:4] not in (b"OggS", original[:4]):
             print(f"  ⚠ idx={i}: Audio ungültig → Original bleibt erhalten", flush=True)
             canonical_audio[i] = original
             for entry in log_entries:
@@ -836,6 +884,7 @@ def patch_gme(original_gme: Path, media_dir: Path, output_gme: Path,
         print(f"shift=0 ✓ (Spieldaten unverändert)")
 
     output_gme.write_bytes(bytes(result))
+    output_gme.with_suffix(".kuerzungen.json").unlink(missing_ok=True)   # Zwischenstand nicht mehr nötig
     print(f"Ausgabe: {output_gme}")
 
     # ── Log schreiben ──
@@ -967,10 +1016,13 @@ if __name__ == "__main__":
         help="03_transcripts/{buch}/ – DE-Transkripte für Option 3 (Retranslation)",
     )
     args = parser.parse_args()
-    patch_gme(
-        args.original_gme, args.media_dir, args.output_gme,
-        voice=args.voice, lang=args.lang,
-        max_diff=args.max_diff,
-        speakers_json=args.speakers_json,
-        transcripts_dir=args.transcripts_dir,
-    )
+    try:
+        patch_gme(
+            args.original_gme, args.media_dir, args.output_gme,
+            voice=args.voice, lang=args.lang,
+            max_diff=args.max_diff,
+            speakers_json=args.speakers_json,
+            transcripts_dir=args.transcripts_dir,
+        )
+    except ClaudeBlocked as e:
+        sys.exit(f"\n⛔ {e}")
