@@ -1,0 +1,21 @@
+.env
+.venv/
+.claude/
+CLAUDE.md
+__pycache__/
+*.log
+
+# GME-Dateien und Ton gehören Ravensburger: nie einchecken
+*.gme
+*.ogg
+*.mp3
+01_input/
+02_unpacked/
+03_transcripts/
+04_translated/
+05_tts_output/
+06_output/
+
+models/
+tools/tttool/
+tools/tttool-*.zip
