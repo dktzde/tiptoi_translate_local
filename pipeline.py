@@ -254,11 +254,15 @@ _NOISE_RE = re.compile(
 )
 _NOISE_MAX_LEN = 60  # Zeichen – längere Texte sind echter Inhalt
 
+# Whisper erfindet bei reinen Geräuschen gern diese Floskeln: nur wenn der ganze Text daraus besteht
+_PHANTOM_RE = re.compile(r"(vielen dank|musik|untertitel(ung)?\b.{0,40})[.!]?", re.IGNORECASE)
+
+
 def _is_noise_transcript(text: str) -> bool:
     """True wenn der Text eine Urheberrechts-Einblendung oder Rundfunk-Attribution ist.
     Solche OGGs enthalten Geräusche/Jingles, kein übersetzbarer Sprachinhalt."""
     t = text.strip()
-    return bool(t and len(t) <= _NOISE_MAX_LEN and _NOISE_RE.search(t))
+    return bool(_PHANTOM_RE.fullmatch(t) or (t and len(t) <= _NOISE_MAX_LEN and _NOISE_RE.search(t)))
 
 
 # Markdown-Bereinigung vor TTS
